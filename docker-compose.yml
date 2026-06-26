@@ -1,0 +1,15 @@
+services:
+  postgres:
+    image: postgres:16-alpine
+    container_name: smarthealth-postgres
+    environment:
+      POSTGRES_DB: smarthealth_db
+      POSTGRES_USER: admin
+      POSTGRES_PASSWORD: change-me
+    ports:
+      - "5432:5432"
+    volumes:
+      - smarthealth-postgres-data:/var/lib/postgresql/data
+
+volumes:
+  smarthealth-postgres-data:

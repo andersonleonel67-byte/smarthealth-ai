@@ -1,0 +1,193 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Expedientes Médicos | SmartHealth AI</title>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+    <script src="https://cdn.tailwindcss.com"></script>
+    <style>
+        body { font-family: 'Inter', sans-serif; }
+        @keyframes slideIn { 0% { transform: translateY(15px); opacity: 0; } 100% { transform: translateY(0); opacity: 1; } }
+        .animate-slide-in { animation: slideIn 0.4s ease-out forwards; }
+    </style>
+</head>
+<body class="bg-slate-50 min-h-screen text-slate-800 antialiased">
+    
+    <header class="sticky top-0 z-50 w-full border-b border-slate-200 bg-white/80 backdrop-blur-md">
+        <div class="container mx-auto px-4 h-16 flex items-center justify-between">
+            <div class="flex items-center gap-3">
+                <div class="flex h-8 w-8 items-center justify-center rounded-lg bg-slate-900 shadow-sm">
+                    <svg xmlns="http://www.w3.org/2000/svg" class="h-5 w-5 text-white" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M22 12h-4l-3 9L9 3l-3 9H2"/></svg>
+                </div>
+                <h1 class="text-lg font-semibold tracking-tight text-slate-900">Directorio de Pacientes</h1>
+            </div>
+            <div class="flex items-center gap-4">
+                <div class="flex items-center gap-2 rounded-full border border-slate-200 bg-white px-3 py-1.5 shadow-sm">
+                    <span id="status-indicator" class="relative flex h-2 w-2 rounded-full bg-emerald-500"></span>
+                    <span id="status-text" class="text-xs font-medium text-slate-600">Conectado</span>
+                </div>
+            </div>
+        </div>
+    </header>
+
+    <main class="container mx-auto px-4 py-8 max-w-4xl">
+        <div class="flex items-end justify-between mb-8">
+            <div>
+                <h2 class="text-3xl font-bold tracking-tight text-slate-900">Base de Datos Clínica</h2>
+                <p class="text-sm text-slate-500 mt-1">Accede al historial de síntomas y reportes recopilados por la IA.</p>
+            </div>
+            <div class="flex items-center gap-2 rounded-lg border border-slate-200 bg-white px-3 py-1 shadow-sm">
+                <span class="text-xs font-medium text-slate-500 uppercase tracking-wide">Pacientes</span>
+                <span id="queue-count" class="text-sm font-bold text-slate-900">0</span>
+            </div>
+        </div>
+
+        <div id="patient-list" class="space-y-4">
+            <div id="empty-state" class="flex flex-col items-center justify-center rounded-xl border border-dashed border-slate-300 bg-white/60 py-20 text-center shadow-sm">
+                <h3 class="text-lg font-semibold text-slate-900">No hay pacientes registrados</h3>
+            </div>
+        </div>
+    </main>
+
+    <div id="expediente-modal" class="hidden fixed inset-0 z-50 flex items-center justify-center bg-slate-900/40 backdrop-blur-sm transition-opacity">
+        <div class="bg-white rounded-xl shadow-2xl w-full max-w-lg overflow-hidden animate-slide-in border border-slate-200 m-4">
+            <div class="bg-slate-800 px-6 py-4 flex justify-between items-center">
+                <h3 class="text-white font-bold text-lg flex items-center gap-2">
+                    📋 Expediente Clínico
+                </h3>
+                <button onclick="cerrarModal()" class="text-slate-400 hover:text-white transition-colors text-2xl leading-none">&times;</button>
+            </div>
+            
+            <div class="p-6">
+                <p class="text-sm font-bold text-blue-600 mb-4 border-b border-slate-100 pb-2" id="modal-paciente-nombre"></p>
+                
+                <div class="space-y-3 max-h-[60vh] overflow-y-auto pr-2" id="modal-historial-contenido">
+                    </div>
+            </div>
+            
+            <div class="bg-slate-50 px-6 py-4 border-t border-slate-200 text-right">
+                <button onclick="cerrarModal()" class="bg-slate-800 hover:bg-slate-900 text-white px-5 py-2 rounded-lg text-sm font-semibold transition-colors shadow-sm">
+                    Cerrar Expediente
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        const API_URL = 'http://localhost:8080/api/doctor';
+        const listEl = document.getElementById('patient-list');
+        const emptyEl = document.getElementById('empty-state');
+        const countEl = document.getElementById('queue-count');
+
+        async function cargarPacientes() {
+            try {
+                const response = await fetch(`${API_URL}/pacientes`);
+                const pacientes = await response.json();
+                
+                listEl.innerHTML = '';
+                listEl.appendChild(emptyEl);
+
+                if (pacientes.length === 0) {
+                    emptyEl.style.display = 'flex';
+                    countEl.textContent = '0';
+                    return;
+                }
+
+                emptyEl.style.display = 'none';
+                countEl.textContent = pacientes.length;
+                pacientes.forEach(buildPatientCard);
+            } catch (error) {
+                console.error("Error al cargar pacientes:", error);
+            }
+        }
+
+        function buildPatientCard(paciente) {
+            const card = document.createElement('div');
+            card.className = `animate-slide-in flex flex-col sm:flex-row sm:items-center justify-between rounded-xl border p-5 bg-white border-slate-200 shadow-sm mb-4`;
+            
+            card.innerHTML = `
+                <div class="flex items-start gap-4 mb-4 sm:mb-0">
+                    <div>
+                        <div class="flex items-center gap-2 mb-1">
+                            <h3 class="text-lg font-semibold text-slate-900">${paciente.nombre}</h3>
+                        </div>
+                        <p class="text-sm font-medium text-slate-500 mb-2">WhatsApp: ${paciente.numeroWhatsapp}</p>
+                        <div class="flex items-center gap-3 text-xs text-slate-400 font-medium">
+                            <span>ID DB: ${paciente.id}</span>
+                        </div>
+                    </div>
+                </div>
+                <div class="flex-shrink-0 sm:ml-6 w-full sm:w-auto">
+                    <button onclick="verExpediente('${paciente.numeroWhatsapp}')" class="w-full sm:w-auto inline-flex items-center justify-center rounded-md text-sm font-semibold h-10 px-6 py-2 shadow-sm transition-colors bg-slate-800 hover:bg-slate-900 text-white">
+                        Abrir Expediente (Historial)
+                    </button>
+                </div>
+            `;
+            
+            listEl.prepend(card);
+        }
+
+        // 🟢 NUEVA VERSIÓN DE verExpediente CON MODAL Y REGEX
+        async function verExpediente(telefono) {
+            try {
+                const response = await fetch(`${API_URL}/pacientes/${encodeURIComponent(telefono)}`);
+                if (!response.ok) throw new Error("No se encontró el paciente");
+                
+                const datos = await response.json();
+                
+                // 1. Array de meses para la traducción
+                const meses = ["enero", "febrero", "marzo", "abril", "mayo", "junio", "julio", "agosto", "septiembre", "octubre", "noviembre", "diciembre"];
+                
+                // 2. Despedazamos el historial por la barra ' | '
+                let historialItems = datos.nivelGravedadPreliminar.split(' | ');
+                
+                // 3. Transformamos cada item y le damos formato HTML
+                let historialHtml = historialItems.map(item => {
+                    // Magia Regex: Buscamos [YYYY-MM-DD] y lo extraemos
+                    let textoLimpio = item.replace(/\[(\d{4})-(\d{2})-(\d{2})\]/, (match, year, month, day) => {
+                        let nombreMes = meses[parseInt(month) - 1]; // Convertimos "03" a "marzo"
+                        let dia = parseInt(day); // Quitamos ceros a la izquierda (ej. "05" -> "5")
+                        
+                        // Retornamos una "píldora" bonita con la fecha
+                        return `<span class="inline-block bg-blue-50 text-blue-700 text-[10px] font-bold uppercase tracking-wider px-2 py-1 rounded shadow-sm border border-blue-100 mb-1">${dia} de ${nombreMes}</span><br>`;
+                    });
+                    
+                    // Envolvemos el síntoma en una tarjeta
+                    return `
+                        <div class="p-3 bg-white border border-slate-200 rounded-lg shadow-sm hover:border-blue-300 transition-colors mb-3 last:mb-0">
+                            <p class="text-sm text-slate-700 font-medium">${textoLimpio.trim()}</p>
+                        </div>
+                    `;
+                }).join(''); // Juntamos todo el HTML
+                
+                // 4. Inyectamos los datos en nuestro Modal
+                document.getElementById('modal-paciente-nombre').textContent = `Paciente: ${datos.nombre}`;
+                document.getElementById('modal-historial-contenido').innerHTML = historialHtml;
+                
+                // 5. Mostramos el Modal (quitando la clase 'hidden')
+                document.getElementById('expediente-modal').classList.remove('hidden');
+
+            } catch (error) {
+                alert("Error al obtener el expediente clínico. Verifica la conexión.");
+                console.error(error);
+            }
+        }
+
+        // 🟢 FUNCIÓN PARA CERRAR EL MODAL
+        function cerrarModal() {
+            document.getElementById('expediente-modal').classList.add('hidden');
+        }
+// // Cargar al iniciar y dejar el radar encendido
+        window.onload = () => {
+            cargarPacientes(); // Carga inicial
+            
+            // Radar de 5 segundos
+            setInterval(() => {
+                console.log("🔄 Buscando nuevos pacientes en Spring Boot...");
+                cargarPacientes();
+            }, 5000);
+        };
+    </script>
+</body>
+</html>

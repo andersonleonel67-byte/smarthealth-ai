@@ -1,0 +1,43 @@
+# OS/editor
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/
+
+# Runtime secrets and local config
+.env
+.env.*
+!.env.example
+application-local.properties
+auth-profiles.json
+
+# Java
+target/
+build/
+dist/
+*.class
+
+# Node
+node_modules/
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+
+# WhatsApp Web local session/cache
+.wwebjs_auth/
+.wwebjs_cache/
+whatsapp-sender/.wwebjs_auth/
+whatsapp-sender/.wwebjs_cache/
+
+# OpenClaw/local agent runtime
+runtime/
+sessions/
+sessions_backup/
+whatsapp-triage/sessions/
+whatsapp-triage/sessions_backup/
+whatsapp-triage/.openclaw/
+
+# Logs and temporary files
+*.log
+*.tmp
+*.bak

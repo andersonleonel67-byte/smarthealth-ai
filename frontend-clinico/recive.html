@@ -1,0 +1,246 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Panel del Especialista | Aprobación de Triaje</title>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+    <script src="https://cdn.tailwindcss.com"></script>
+    <style>
+        body { font-family: 'Inter', sans-serif; }
+        @keyframes slideIn { from { transform: translateY(10px); opacity: 0; } to { transform: translateY(0); opacity: 1; } }
+        .animate-slide-in { animation: slideIn 0.3s ease-out forwards; }
+    </style>
+</head>
+<body class="bg-slate-50 min-h-screen text-slate-800 antialiased">
+
+    <header class="sticky top-0 z-40 w-full border-b border-slate-200 bg-white/80 backdrop-blur-md">
+        <div class="container mx-auto px-4 h-16 flex items-center justify-between max-w-5xl">
+            <div class="flex items-center gap-3">
+                <div class="flex h-8 w-8 items-center justify-center rounded-lg bg-blue-600 shadow-sm">
+                    <svg xmlns="http://www.w3.org/2000/svg" class="h-5 w-5 text-white" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg>
+                </div>
+                <h1 class="text-lg font-semibold tracking-tight text-slate-900">Validación de Triaje (IA)</h1>
+            </div>
+            <div class="flex items-center gap-2 rounded-full border border-slate-200 bg-white px-3 py-1.5 shadow-sm">
+                <span id="api-status-dot" class="relative flex h-2 w-2 rounded-full bg-emerald-500"></span>
+                <span id="api-status-text" class="text-xs font-medium text-slate-600">Conectado a Spring Boot</span>
+            </div>
+        </div>
+    </header>
+
+    <main class="container mx-auto px-4 py-8 max-w-5xl">
+        <div class="mb-6 flex justify-between items-end">
+            <div>
+                <h2 class="text-2xl font-bold tracking-tight text-slate-900">Alertas Pendientes</h2>
+                <p class="text-sm text-slate-500 mt-1">Revisa el informe deductivo, ajusta la gravedad si es necesario y aprueba.</p>
+            </div>
+            <button onclick="cargarAlertas()" class="text-sm bg-white border border-slate-200 hover:bg-slate-50 px-4 py-2 rounded-lg font-semibold text-slate-700 shadow-sm transition flex items-center gap-2">
+                <svg xmlns="http://www.w3.org/2000/svg" class="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15" /></svg>
+                Actualizar
+            </button>
+        </div>
+
+        <div id="tickets-container" class="space-y-6">
+            <div id="empty-state" class="flex flex-col items-center justify-center rounded-xl border border-dashed border-slate-300 bg-white/60 py-16 text-center shadow-sm backdrop-blur-sm">
+                <h3 class="text-base font-semibold text-slate-900">Bandeja limpia</h3>
+                <p class="text-sm text-slate-500 mt-1">No hay alertas médicas pendientes de revisión.</p>
+            </div>
+        </div>
+    </main>
+
+    <script>
+        const API_URL = 'http://localhost:8080/api/especialista';
+
+        // 🟢 Función Helper: Formatea el texto de la IA en bloques de colores
+        function formatearReporteIA(textoBruto) {
+            let motivo = textoBruto;
+            let antecedentes = null;
+            let diagnosticos = null;
+
+            try {
+                // 1. Separar Diagnósticos
+                let partes = textoBruto.split(/Según la escala de Manchester, podría tratarse de:/i);
+                if (partes.length > 1) {
+                    diagnosticos = partes[1].trim();
+                    textoBruto = partes[0];
+                }
+
+                // 2. Separar Antecedentes
+                let partesAntecedentes = textoBruto.split(/Antecedentes detectados:/i);
+                if (partesAntecedentes.length > 1) {
+                    antecedentes = partesAntecedentes[1].replace(/\.$/, '').trim();
+                    motivo = partesAntecedentes[0];
+                } else {
+                    motivo = textoBruto;
+                }
+
+                // 3. Limpiar Motivo
+                motivo = motivo.replace(/El paciente menciona tener:/i, '').replace(/\.$/, '').trim();
+
+                // 4. Formatear la lista de porcentajes
+                let listaHtml = diagnosticos ? diagnosticos
+                    .replace(/(\d+\.\s*|- )/g, '|') // Quitamos los números 1. 2. 3.
+                    .split('|')
+                    .filter(item => item.trim().length > 0)
+                    .map(item => {
+                        let limpio = item.replace(/[,;\.]$/, '').trim();
+                        let subPartes = limpio.split('-'); 
+                        if(subPartes.length >= 2) {
+                            let pct = subPartes.pop().trim(); 
+                            let enf = subPartes.join('-').trim(); 
+                            return `<li class="flex justify-between items-center py-2 border-b border-slate-100 last:border-0"><span class="text-sm font-medium text-slate-700">${enf}</span><span class="text-xs font-bold bg-indigo-100 text-indigo-700 px-2 py-1 rounded-md">${pct}</span></li>`;
+                        }
+                        return `<li class="py-2 text-sm text-slate-700 border-b border-slate-100 last:border-0">${limpio}</li>`;
+                    }).join('') : '';
+
+                return `
+                    <div class="mt-3 space-y-3">
+                        <div class="bg-blue-50/50 p-3.5 rounded-lg border border-blue-100 border-l-4 border-l-blue-500">
+                            <span class="text-[10px] font-bold uppercase tracking-wider text-blue-600 block mb-1">Motivo Actual</span>
+                            <p class="text-sm text-slate-800 font-medium">${motivo || 'No especificado'}</p>
+                        </div>
+                        
+                        ${antecedentes && !antecedentes.includes("Ninguno (Evaluación") ? `
+                        <div class="bg-amber-50/50 p-3.5 rounded-lg border border-amber-100 border-l-4 border-l-amber-500">
+                            <span class="text-[10px] font-bold uppercase tracking-wider text-amber-600 block mb-1">Historial Clínico Relacionado</span>
+                            <p class="text-sm text-slate-800">${antecedentes}</p>
+                        </div>` : ''}
+
+                        ${diagnosticos ? `
+                        <div class="bg-slate-50 p-3.5 rounded-lg border border-slate-200">
+                            <span class="text-[10px] font-bold uppercase tracking-wider text-slate-500 block mb-2 flex items-center gap-1">
+                                <svg xmlns="http://www.w3.org/2000/svg" class="h-3.5 w-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M13 10V3L4 14h7v7l9-11h-7z" /></svg>
+                                Deducción Probabilística de la IA
+                            </span>
+                            <ul class="space-y-1">
+                                ${listaHtml}
+                            </ul>
+                        </div>` : ''}
+                    </div>
+                `;
+            } catch (e) {
+                // Modo seguro en caso de error
+                return `<p class="text-sm text-slate-700 mt-3 p-3 bg-slate-50 rounded-lg border border-slate-200">${textoBruto}</p>`;
+            }
+        }
+
+        // 🟢 Carga las alertas desde Spring Boot
+        async function cargarAlertas() {
+            try {
+                const response = await fetch(`${API_URL}/alertas/pendientes`);
+                if (!response.ok) throw new Error('Error al conectar');
+                const alertas = await response.json();
+                
+                const container = document.getElementById('tickets-container');
+                const emptyState = document.getElementById('empty-state');
+                
+                container.innerHTML = '';
+                container.appendChild(emptyState);
+
+                if (alertas.length === 0) {
+                    emptyState.style.display = 'flex';
+                    return;
+                }
+
+                emptyState.style.display = 'none';
+                alertas.forEach(renderizarAlerta);
+            } catch (error) {
+                console.error("Error:", error);
+                document.getElementById('api-status-dot').className = 'relative flex h-2 w-2 rounded-full bg-red-500';
+                document.getElementById('api-status-text').textContent = 'Error de conexión';
+            }
+        }
+
+        // 🟢 Crea la estructura HTML de cada paciente
+        function renderizarAlerta(alerta) {
+            const container = document.getElementById('tickets-container');
+            const nivelBase = alerta.gravedad ? alerta.gravedad.toLowerCase() : 'verde';
+            
+            const nodoAlerta = document.createElement("div");
+            nodoAlerta.id = `ticket-${alerta.id}`;
+            nodoAlerta.className = `animate-slide-in bg-white flex flex-col lg:flex-row justify-between rounded-xl border border-slate-200 shadow-sm overflow-hidden mb-4`;
+            
+            let colorPildora = 'bg-emerald-100 text-emerald-800 border-emerald-200';
+            if (nivelBase.includes('rojo')) colorPildora = 'bg-red-100 text-red-800 border-red-200';
+            if (nivelBase.includes('naranja')) colorPildora = 'bg-orange-100 text-orange-800 border-orange-200';
+            if (nivelBase.includes('amarillo')) colorPildora = 'bg-yellow-100 text-yellow-800 border-yellow-200';
+
+            const reporteFormateadoHtml = formatearReporteIA(alerta.mensajeOriginal);
+
+            nodoAlerta.innerHTML = `
+                <div class="p-5 lg:w-2/3">
+                    <div class="flex items-center justify-between mb-2">
+                        <span class="text-sm font-semibold text-slate-900 bg-slate-100 px-2 py-1 rounded-md border border-slate-200 tracking-wide">📞 ${alerta.telefonoPaciente}</span>
+                        <span class="text-xs font-bold px-2.5 py-1 rounded-full border uppercase tracking-wider ${colorPildora}">${alerta.gravedad.split('-')[0]}</span>
+                    </div>
+                    
+                    ${reporteFormateadoHtml}
+                </div>
+                
+                <div class="bg-slate-50 p-5 lg:w-1/3 border-t lg:border-t-0 lg:border-l border-slate-200 flex flex-col justify-center">
+                    <label class="text-xs text-slate-500 font-semibold mb-2">Validar Gravedad (Modificable):</label>
+                    <select id="select-${alerta.id}" class="w-full rounded-lg border border-slate-300 px-3 py-2.5 text-sm font-medium focus:border-blue-500 focus:ring-2 focus:ring-blue-200 focus:outline-none mb-4 bg-white shadow-sm">
+                        <option value="Rojo - Resucitación" ${nivelBase.includes('rojo') ? 'selected' : ''}>🔴 Rojo (Emergencia Crítica)</option>
+                        <option value="Naranja - Emergencia" ${nivelBase.includes('naranja') ? 'selected' : ''}>🟠 Naranja (Muy Urgente)</option>
+                        <option value="Amarillo - Urgencia" ${nivelBase.includes('amarillo') ? 'selected' : ''}>🟡 Amarillo (Urgente)</option>
+                        <option value="Verde - Estándar" ${nivelBase.includes('verde') ? 'selected' : ''}>🟢 Verde (Estándar)</option>
+                        <option value="Azul - No urgente" ${nivelBase.includes('azul') ? 'selected' : ''}>🔵 Azul (No Urgente)</option>
+                    </select>
+                    
+                    <button onclick="aprobarYNotificar(${alerta.id})" class="w-full px-4 py-2.5 text-sm font-bold rounded-lg text-white bg-blue-600 hover:bg-blue-700 shadow-md hover:shadow-lg transition-all transform hover:-translate-y-0.5">
+                        Aprobar Triaje y Avisar
+                    </button>
+                    <p class="text-[10px] text-center text-slate-400 mt-3">Al aprobar, se enviará un WhatsApp automático al paciente.</p>
+                </div>
+            `;
+            container.appendChild(nodoAlerta);
+        }
+
+        // 🟢 Envia la aprobación al backend
+        async function aprobarYNotificar(id) {
+            const select = document.getElementById(`select-${id}`);
+            const boton = select.nextElementSibling;
+            
+            const textoOriginal = boton.innerText;
+            boton.innerText = "Procesando...";
+            boton.disabled = true;
+            boton.classList.add('opacity-75', 'cursor-not-allowed');
+
+            try {
+                await fetch(`${API_URL}/alertas/${id}/gravedad`, {
+                    method: 'PUT',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ nuevaGravedad: select.value })
+                });
+
+                await fetch(`${API_URL}/alertas/${id}/aprobar`, {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ fechaCita: "Mañana a las 10:30 AM" })
+                });
+
+                const ticket = document.getElementById(`ticket-${id}`);
+                ticket.classList.add('opacity-0', 'scale-95', 'transition-all', 'duration-300');
+                setTimeout(() => cargarAlertas(), 300);
+                
+            } catch (error) {
+                alert("Error al comunicar con el servidor.");
+                boton.innerText = textoOriginal;
+                boton.disabled = false;
+                boton.classList.remove('opacity-75', 'cursor-not-allowed');
+                console.error(error);
+            }
+        }
+
+        // 🟢 Inicialización y Radar de 5 segundos
+        window.onload = () => {
+            cargarAlertas(); 
+            setInterval(() => {
+                console.log("🔄 Buscando nuevas alertas en Spring Boot...");
+                cargarAlertas();
+            }, 5000);
+        };
+    </script>
+</body>
+</html>
